@@ -17,12 +17,18 @@ cd /opt/aimrocks
 
 ls -lhatr dist
 
-$INTERNAL_PYTHON -m pip install --upgrade pip
-$INTERNAL_PYTHON -m pip install git+https://github.com/aimhubio/auditwheel.git@include-exclude-new
+if [ -f "$INTERNAL_PYTHON" ] && [ "$(uname -m)" != "riscv64" ]
+then
+  $INTERNAL_PYTHON -m pip install --upgrade pip
+  $INTERNAL_PYTHON -m pip install git+https://github.com/aimhubio/auditwheel.git@include-exclude-new
+  AUDITWHEEL_CMD=("$INTERNAL_PYTHON" -m auditwheel)
+else
+  AUDITWHEEL_CMD=(auditwheel)
+fi
 
 for whl in dist/*.whl
 do
-  $INTERNAL_PYTHON -m auditwheel repair ${whl} \
+  "${AUDITWHEEL_CMD[@]}" repair ${whl} \
   --exclude $LIBS_BUNDLED \
   --wheel-dir manylinux_dist
 done
