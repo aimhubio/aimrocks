@@ -25,6 +25,10 @@ do
   if [ -f "$python_exe" ]
   then
     echo "##[group]Building ${python_version}\n\n" >&2
+    if ! $python_exe -m build --version >/dev/null 2>&1
+    then
+      $python_exe -m pip install build
+    fi
     $python_exe -m build
     rm -rf build
     echo "##[endgroup]"

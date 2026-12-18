@@ -19,7 +19,14 @@ then
   cp /opt/aimrocks_deps/rocksdb_sched.patch .
   patch port/port_posix.cc rocksdb_sched.patch
 fi
-LIBRARY_PATH=$PWD/../lib  PORTABLE=1 make shared_lib PLATFORM_SHARED_VERSIONED=false EXTRA_CXXFLAGS="-fPIC -I../include" EXTRA_CFLAGS="-fPIC" USE_RTTI=0 DEBUG_LEVEL=0 -j4
+EXTRA_CXXFLAGS="-fPIC -I../include"
+EXTRA_MAKE_FLAGS=""
+if [[ $(uname -m) == "riscv64" ]]
+then
+  EXTRA_CXXFLAGS="${EXTRA_CXXFLAGS} -include cstdint"
+  EXTRA_MAKE_FLAGS="DISABLE_WARNING_AS_ERROR=1 PPC_LIBC_IS_GNU=0"
+fi
+LIBRARY_PATH=$PWD/../lib  PORTABLE=1 make shared_lib PLATFORM_SHARED_VERSIONED=false EXTRA_CXXFLAGS="${EXTRA_CXXFLAGS}" EXTRA_CFLAGS="-fPIC" USE_RTTI=0 DEBUG_LEVEL=0 ${EXTRA_MAKE_FLAGS} -j4
 strip --strip-debug librocksdb.so
 cp librocksdb.so ../lib/
 PORTABLE=1 make PREFIX="$PWD/.." DEBUG_LEVEL=0 install-headers

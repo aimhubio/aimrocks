@@ -6,6 +6,7 @@ jobs:
   uploading-wheels:
     needs:
       - linux-dist-aarch64
+      - linux-dist-riscv64
       - linux-dist-x86_64
       - macos-dist
     runs-on: ubuntu-22.04
@@ -81,6 +82,73 @@ jobs:
          aimhubio/aimrocks:${{ matrix.manylinux-version.image }} \
          bash -e /opt/aimrocks/docker/audit-wheels.sh
          
+      - uses: actions/upload-artifact@v4
+        with:
+          path: manylinux_dist/*.whl
+          name: artifact-${{ matrix.manylinux-version.image }}
+          if-no-files-found: error
+
+  linux-dist-riscv64:
+    runs-on: ubuntu-24.04-riscv
+    strategy:
+      fail-fast: false
+      matrix:
+        manylinux-version:
+          - {image: 'manylinux_2_39_riscv64', tag: 'latest'}
+    name: ${{ matrix.manylinux-version.image }}
+    steps:
+      - name: Checkout sources
+        uses: actions/checkout@v5
+
+      - name: Pull Docker Images
+        run: |
+         docker pull quay.io/pypa/${{ matrix.manylinux-version.image }}:${{ matrix.manylinux-version.tag }}
+
+      - name: Building dependencies for ${{ matrix.manylinux-version.image }}
+        run: |
+         docker build \
+         --build-arg FROM=quay.io/pypa/${{ matrix.manylinux-version.image }}:${{ matrix.manylinux-version.tag }} \
+         --target deps .
+
+      - name: Building rocksdb for ${{ matrix.manylinux-version.image }}
+        run: |
+         docker build \
+         --build-arg FROM=quay.io/pypa/${{ matrix.manylinux-version.image }}:${{ matrix.manylinux-version.tag }} \
+         --target rocksdb .
+
+      - name: Building wheels for ${{ matrix.manylinux-version.image }}
+        run: |
+         docker build \
+         --build-arg FROM=quay.io/pypa/${{ matrix.manylinux-version.image }}:${{ matrix.manylinux-version.tag }} \
+         --target wheels . \
+         -t aimhubio/aimrocks:${{ matrix.manylinux-version.image }}
+
+      - name: Auditing wheels for ${{ matrix.manylinux-version.image }}
+        run: |
+         mkdir -p manylinux_dist/ && \
+         docker run --rm \
+         --mount type=bind,source=$PWD/manylinux_dist,target=/opt/aimrocks/manylinux_dist \
+         aimhubio/aimrocks:${{ matrix.manylinux-version.image }} \
+         bash -e /opt/aimrocks/docker/audit-wheels.sh
+
+      - name: Testing wheels for ${{ matrix.manylinux-version.image }}
+        run: |
+         docker run --rm \
+         --mount type=bind,source=$PWD/manylinux_dist,target=/opt/aimrocks/manylinux_dist,readonly \
+         --mount type=bind,source=$PWD/tests,target=/opt/aimrocks/tests,readonly \
+         quay.io/pypa/${{ matrix.manylinux-version.image }}:${{ matrix.manylinux-version.tag }} \
+         bash -e -c '
+           shopt -s failglob
+           for whl in /opt/aimrocks/manylinux_dist/*.whl; do
+             pyabi=$(basename "$whl" | cut -d- -f3,4)
+             py="/opt/python/${pyabi}/bin/python"
+             "$py" -m venv /tmp/venv-"$pyabi"
+             /tmp/venv-"$pyabi"/bin/pip install "$whl" pytest
+             /tmp/venv-"$pyabi"/bin/pytest -o cache_dir=/tmp/pytest_cache /opt/aimrocks/tests
+             rm -rf /tmp/venv-"$pyabi"
+           done
+         '
+
       - uses: actions/upload-artifact@v4
         with:
           path: manylinux_dist/*.whl
